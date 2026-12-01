@@ -67,6 +67,16 @@
     </div>
 </div>
 
+<?php $rp = $presentation ?? []; ?>
+<div class="row g-4">
+    <div class="col-12">
+        <div class="glass-card saas-card animate-in">
+            <div class="saas-card-header"><div class="saas-card-title"><i class="fa-solid fa-chart-line me-2"></i>Platform Collection Trends (4 months)</div></div>
+            <div class="saas-card-body"><canvas id="residentPresChart" height="80"></canvas></div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-4 mt-1">
     <div class="col-12">
         <?php uiGlassCardOpen('Service History', null, 'fa-clock-rotate-left'); ?>
@@ -77,3 +87,15 @@
         <?php uiGlassCardClose(); ?>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof initLineChart === 'function') {
+        initLineChart(
+            'residentPresChart',
+            <?= json_encode($rp['collection_activity']['labels'] ?? []) ?>,
+            <?= json_encode($rp['collection_activity']['completed'] ?? []) ?>,
+            'Completed collections'
+        );
+    }
+});
+</script>

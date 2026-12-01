@@ -8,8 +8,8 @@
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
-require __DIR__ . '/../includes/Model.php';
-require __DIR__ . '/../includes/stats.php';
+require_once __DIR__ . '/../includes/Model.php';
+require_once __DIR__ . '/../includes/stats.php';
 
 $targetResidents = 250;
 $demoEmailPattern = 'demo%@smartwaste.gh';

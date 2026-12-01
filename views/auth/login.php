@@ -28,6 +28,9 @@
             </div>
             <button type="submit" class="btn-saas btn-saas-primary w-100 justify-content-center btn-saas-lg"><i class="fa-solid fa-right-to-bracket"></i> Sign In</button>
         </form>
+        <?php if (!empty($adminRecoveryAvailable)): ?>
+        <p class="text-center mt-3 mb-0"><a href="<?= baseUrl('auth/recover') ?>" class="small fw-semibold"><i class="fa-solid fa-shield-halved me-1"></i>Recover Account</a></p>
+        <?php endif; ?>
         <p class="text-center mt-4 mb-0 small text-secondary">Don't have an account? <a href="<?= baseUrl('auth/register') ?>" class="fw-semibold">Register as Resident</a></p>
 
         <div class="glass-card mt-4 p-3 small" style="border-radius:16px">

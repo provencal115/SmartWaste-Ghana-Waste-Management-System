@@ -188,8 +188,24 @@ $completionRate = ($stats['today_total'] ?? 0) > 0
     </div>
 </div>
 
+<?php $cp = $presentation ?? []; ?>
+<div class="row g-4 mb-4">
+    <div class="col-12">
+        <div class="glass-card saas-card animate-in">
+            <div class="saas-card-header"><div class="saas-card-title"><i class="fa-solid fa-chart-simple me-2"></i>Area Collection Activity (4 months)</div></div>
+            <div class="saas-card-body"><canvas id="collectorPresChart" height="90"></canvas></div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    if (typeof initStackedBarChart === 'function') {
+        initStackedBarChart('collectorPresChart', <?= json_encode($cp['collection_activity']['labels'] ?? []) ?>, [
+            { label: 'Completed', data: <?= json_encode($cp['collection_activity']['completed'] ?? []) ?> },
+            { label: 'Pending', data: <?= json_encode($cp['collection_activity']['pending'] ?? []) ?> }
+        ]);
+    }
     const modal = document.getElementById('pickupDetailModal');
     if (!modal) return;
     modal.addEventListener('show.bs.modal', (e) => {

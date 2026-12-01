@@ -16,6 +16,15 @@ return [
 
     'timezone' => 'Africa/Accra',
     'session_timeout' => 3600,
+
+    'login_lockout' => [
+        'max_attempts' => 3,
+        'lockout_minutes' => 15,
+    ],
+    'admin_recovery' => [
+        'max_attempts' => 3,
+        'lockout_minutes' => 15,
+    ],
     'upload_path' => __DIR__ . '/../assets/uploads/',
     'roles' => [
         'resident' => 'Resident',

@@ -21,6 +21,8 @@ class InventoryController extends Controller
         $hasTrendData = InventoryForecastModel::hasTrendData($trends);
         $procurementReady = ProcurementModel::isAvailable();
 
+        $presentation = presentationDashboardBundle(4);
+
         $this->view('inventory/dashboard', compact(
             'totals',
             'lifecycle',
@@ -32,7 +34,8 @@ class InventoryController extends Controller
             'procurementStats',
             'settings',
             'hasTrendData',
-            'procurementReady'
+            'procurementReady',
+            'presentation'
         ));
     }
 

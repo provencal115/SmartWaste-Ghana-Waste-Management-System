@@ -31,7 +31,8 @@ class CollectorController extends Controller
         $todayRoute = $collector ? OptimizedRouteModel::todayForCollector((int)$collector['id']) : null;
         $todayStops = $collector ? CollectionModel::todayRouteForCollector((int)$collector['id'], $zoneId) : [];
 
-        $this->view('collector/dashboard', compact('user', 'collector', 'pickups', 'stats', 'filter', 'todayRoute', 'todayStops'));
+        $presentation = presentationDashboardBundle(4);
+        $this->view('collector/dashboard', compact('user', 'collector', 'pickups', 'stats', 'filter', 'todayRoute', 'todayStops', 'presentation'));
     }
 
     public function routes(): void

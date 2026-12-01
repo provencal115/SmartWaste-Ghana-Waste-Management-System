@@ -17,7 +17,7 @@
 </head>
 <body class="auth-bg">
 <?php uiPageLoader(); ?>
-    <?php if (in_array(trim($_GET['url'] ?? '', '/'), ['auth/register', 'auth/login'], true)): ?>
+    <?php if (in_array(trim($_GET['url'] ?? '', '/'), ['auth/register', 'auth/login', 'auth/recover'], true)): ?>
     <a href="<?= baseUrl('home') ?>" class="back-home" aria-label="Back to homepage">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Home
     </a>

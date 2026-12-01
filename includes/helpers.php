@@ -177,6 +177,28 @@ function formatDateTime(?string $date): string
     return date('M j, Y g:i A', strtotime($date));
 }
 
+/** Human-readable time left until a lockout timestamp. Expired locks return "Expired". */
+function lockoutRemainingText(?string $lockedUntil): string
+{
+    if (!$lockedUntil) {
+        return 'Expired';
+    }
+    $seconds = strtotime($lockedUntil) - time();
+    if ($seconds <= 0) {
+        return 'Expired';
+    }
+    $minutes = intdiv($seconds, 60);
+    $remainder = $seconds % 60;
+    if ($minutes > 0 && $remainder > 0) {
+        return $minutes . ' min ' . $remainder . ' sec';
+    }
+    if ($minutes > 0) {
+        return $minutes . ' min';
+    }
+
+    return $remainder . ' sec';
+}
+
 function validatePassword(string $password): array
 {
     $errors = [];

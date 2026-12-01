@@ -73,7 +73,11 @@ class Auth
     public static function user(): ?array
     {
         if (!self::check()) return null;
-        return UserModel::findById($_SESSION['user_id']);
+        $user = UserModel::findById($_SESSION['user_id']);
+        if ($user) {
+            unset($user['admin_recovery_pin_hash']);
+        }
+        return $user;
     }
 
     public static function requireLogin(): array

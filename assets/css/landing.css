@@ -2,6 +2,17 @@
    SmartWaste Landing Page — Gallery & marketing styles
    ========================================================================== */
 
+html,
+body.landing-body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+body.landing-body .hero-collage,
+body.landing-body .float-bin {
+  max-width: 100%;
+}
+
 /* ── Hero v2 ────────────────────────────────────────────────────────────── */
 .hero-story {
   position: relative;

@@ -18,7 +18,23 @@ class AdminController extends Controller
             $inventoryAlerts = [];
         }
         $cashStats = PaymentModel::cashStats();
-        $this->view('admin/dashboard', compact('stats', 'collections', 'contactStats', 'routeStats', 'analytics', 'inventoryAlerts', 'cashStats'));
+        $presentation = presentationDashboardBundle(4);
+        $executiveTotals = executiveDashboardTotals();
+        $recentActivities = ActivityModel::recent(12);
+        $lockedAccounts = UserModel::currentlyLocked();
+        $this->view('admin/dashboard', compact(
+            'stats',
+            'collections',
+            'contactStats',
+            'routeStats',
+            'analytics',
+            'inventoryAlerts',
+            'cashStats',
+            'presentation',
+            'executiveTotals',
+            'recentActivities',
+            'lockedAccounts'
+        ));
     }
 
     public function cashPayments(): void
@@ -58,7 +74,9 @@ class AdminController extends Controller
         $this->validateCsrf();
         $action = $_POST['action'] ?? '';
 
-        if ($action === 'resend_welcome') {
+        if ($action === 'unlock_account') {
+            $this->unlockAccountAction($admin);
+        } elseif ($action === 'resend_welcome') {
             $userId = (int) ($_POST['user_id'] ?? 0);
             $user = UserModel::findById($userId);
             if (!$user || $user['role_name'] !== 'resident') {
@@ -73,6 +91,49 @@ class AdminController extends Controller
         }
 
         redirect('admin/users');
+    }
+
+    /**
+     * Existing administrator unlock action. Resets lockout counters through UserModel::unlockAccount.
+     *
+     * @param array<string, mixed> $admin
+     */
+    private function unlockAccountAction(array $admin): void
+    {
+        $returnTo = (string) ($_POST['return_to'] ?? 'admin/users');
+        if (!in_array($returnTo, ['admin/dashboard', 'admin/users'], true)) {
+            $returnTo = 'admin/users';
+        }
+
+        $userId = (int) ($_POST['user_id'] ?? 0);
+        $adminId = (int) $admin['id'];
+
+        if ($userId <= 0) {
+            setFlash('error', 'Could not unlock account.');
+            redirect($returnTo);
+        }
+
+        if ($userId === $adminId) {
+            setFlash('error', 'You cannot unlock your own account.');
+            redirect($returnTo);
+        }
+
+        $target = UserModel::findById($userId);
+        if (!$target || !UserModel::isLocked($target)) {
+            if ($target && !empty($target['locked_until'])) {
+                UserModel::clearExpiredLock($userId);
+            }
+            setFlash('error', 'That account is not currently locked.');
+            redirect($returnTo);
+        }
+
+        if (UserModel::unlockAccount($userId, $adminId)) {
+            setFlash('success', 'Account unlocked and failed login counters reset.');
+        } else {
+            setFlash('error', 'Could not unlock account.');
+        }
+
+        redirect($returnTo);
     }
 
     public function sms(): void
@@ -334,6 +395,56 @@ class AdminController extends Controller
         logActivity((int)$user['id'], 'update_settings', 'admin');
         setFlash('success', 'Settings saved successfully.');
         redirect('admin/settings');
+    }
+
+    public function security(): void
+    {
+        $admin = $this->requireRole(['administrator']);
+        $pendingPin = $_SESSION['admin_recovery_pin_plain'] ?? null;
+        if (!is_string($pendingPin) || !preg_match('/^\d{6}$/', $pendingPin)) {
+            $pendingPin = null;
+        }
+        $pinConfigured = UserModel::hasRecoveryPin((int) $admin['id']);
+        $usedAt = $admin['admin_recovery_used_at'] ?? null;
+        $recoveryReady = UserModel::hasRecoverySupport();
+        $this->view('admin/security', compact('pendingPin', 'pinConfigured', 'usedAt', 'recoveryReady'));
+    }
+
+    public function securityPost(): void
+    {
+        $admin = $this->requireRole(['administrator']);
+        $this->validateCsrf();
+        $action = $_POST['action'] ?? '';
+
+        if ($action === 'generate_pin') {
+            if (!UserModel::hasRecoverySupport()) {
+                setFlash('error', 'Recovery storage is not available yet.');
+                redirect('admin/security');
+            }
+            $pin = UserModel::generateRecoveryPin();
+            if (!UserModel::saveRecoveryPin((int) $admin['id'], $pin)) {
+                setFlash('error', 'Could not save a recovery PIN.');
+                redirect('admin/security');
+            }
+            $_SESSION['admin_recovery_pin_plain'] = $pin;
+            logActivity((int) $admin['id'], 'admin_recovery_pin_created', 'auth', [
+                'user_id' => (int) $admin['id'],
+            ]);
+            redirect('admin/security');
+        }
+
+        if ($action === 'confirm_pin_saved') {
+            if (empty($_POST['pin_saved'])) {
+                setFlash('error', 'Confirm that you have saved the recovery PIN before continuing.');
+                redirect('admin/security');
+            }
+            unset($_SESSION['admin_recovery_pin_plain']);
+            setFlash('success', 'Recovery PIN saved. It will not be shown again.');
+            redirect('admin/security');
+        }
+
+        setFlash('error', 'Unknown action.');
+        redirect('admin/security');
     }
 
     public function messages(): void

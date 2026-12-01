@@ -9,10 +9,8 @@
  *     'auto_detect_url' => false,
  * ];
  *
- * Or for ngrok:
- * return [
- *     'url' => 'https://your-subdomain.ngrok-free.app/finalyearproject',
- *     'auto_detect_url' => false,
- * ];
+ * Ngrok / public tunnel: prefer auto-detect (no domain to hardcode):
+ * return [ 'auto_detect_url' => true ];
+ * AppConfig also auto-detects when HTTP_HOST is not localhost.
  */
 return [];

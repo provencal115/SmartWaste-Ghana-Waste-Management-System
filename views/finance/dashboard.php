@@ -16,6 +16,55 @@
     ?>
 </div>
 
+<div class="row g-4 mb-4">
+    <?php
+    $paymentTotal = array_sum(array_map(fn ($r) => (int) ($r['count'] ?? 0), $paymentSummary ?? []));
+    uiKpi('Payment Records', $paymentTotal, 'fa-receipt', 'secondary', 'All statuses', 0);
+    uiKpi('Outstanding Balances', formatCurrency($stats['outstanding'] ?? 0), 'fa-scale-balanced', 'warning', 'Residents ledger', 1);
+    ?>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="glass-card saas-card animate-in h-100">
+            <div class="saas-card-header"><div class="saas-card-title"><i class="fa-solid fa-chart-area me-2"></i>Monthly Revenue (4 months)</div></div>
+            <div class="saas-card-body"><canvas id="financePresChart" height="120"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="glass-card saas-card animate-in h-100">
+            <div class="saas-card-header"><div class="saas-card-title"><i class="fa-solid fa-layer-group me-2"></i>Payment Status Summary</div></div>
+            <div class="saas-card-body">
+                <?php if (empty($paymentSummary)): uiEmptyState('fa-wallet', 'No payments', 'Payment data will appear here.', null, 'wallet'); ?>
+                <?php else: foreach ($paymentSummary as $ps): ?>
+                <div class="list-item">
+                    <div><strong class="text-capitalize small"><?= e($ps['status']) ?></strong><span class="text-secondary small ms-2"><?= (int) $ps['count'] ?> records</span></div>
+                    <span class="fw-bold small"><?= formatCurrency((float) $ps['total']) ?></span>
+                </div>
+                <?php endforeach; endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php if (!empty($recentPayments)): ?>
+<div class="row g-4 mb-4">
+    <div class="col-12">
+        <?php uiGlassCardOpen('Recent Payment Transactions', '<a href="' . baseUrl('finance/payments') . '" class="btn-saas btn-saas-ghost btn-saas-sm">View all</a>', 'fa-clock-rotate-left'); ?>
+        <?php foreach ($recentPayments as $pay): ?>
+        <div class="list-item">
+            <div>
+                <strong class="small"><?= e($pay['resident_name'] ?? 'Resident') ?></strong><br>
+                <small class="text-secondary font-monospace"><?= e($pay['receipt_number'] ?? '') ?></small>
+            </div>
+            <div class="text-end"><?= statusBadge($pay['status']) ?><br><strong class="small"><?= formatCurrency((float) $pay['amount']) ?></strong></div>
+        </div>
+        <?php endforeach; ?>
+        <?php uiGlassCardClose(); ?>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="glass-card saas-card animate-in revenue-chart-wrap">
@@ -45,7 +94,9 @@ $chart30 = $stats['trend_30d'] ?? [];
 $chart6mo = $stats['trend_6mo'] ?? [];
 $chart1y = $stats['monthly_trend'] ?? PaymentModel::revenueTrendMonthly(12);
 ?>
+<?php $fp = $presentation ?? presentationDashboardBundle(4); ?>
 <script>document.addEventListener('DOMContentLoaded',()=>{
+    initBarChart('financePresChart', <?= json_encode($fp['revenue']['labels'] ?? []) ?>, <?= json_encode($fp['revenue']['data'] ?? []) ?>);
     initRevenueTrendChart('revenueTrendChart', {
         '7': {
             labels: <?= json_encode(array_map(fn ($r) => date('M j', strtotime($r['date'])), $chart7)) ?>,

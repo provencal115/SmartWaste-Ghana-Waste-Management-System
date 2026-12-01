@@ -5,8 +5,10 @@ $role = $user['role_name'] ?? '';
 $notifCount = 0;
 try { $notifCount = NotificationModel::unreadCount($user['id']); } catch (Throwable $e) {}
 $contactUnread = 0;
+$lockedAccountCount = 0;
 if ($role === 'administrator') {
     try { $contactUnread = ContactMessageModel::unreadCount(); } catch (Throwable $e) {}
+    try { $lockedAccountCount = count(UserModel::currentlyLocked()); } catch (Throwable $e) {}
 }
 $notifRoute = notificationRoute($role);
 $dashRoute = ($config['dashboard_routes'][$role] ?? 'home');
@@ -30,6 +32,12 @@ $dashRoute = ($config['dashboard_routes'][$role] ?? 'home');
             <i class="fa-solid fa-bell"></i>
             <?php if ($notifCount > 0): ?><span class="topbar-badge"><?= $notifCount > 9 ? '9+' : $notifCount ?></span><?php endif; ?>
         </a>
+        <?php if ($role === 'administrator' && $lockedAccountCount > 0): ?>
+        <a href="<?= baseUrl('admin/dashboard') ?>#account-security-alerts" class="topbar-btn" title="<?= (int) $lockedAccountCount ?> locked account<?= $lockedAccountCount === 1 ? '' : 's' ?>">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span class="topbar-badge"><?= $lockedAccountCount > 9 ? '9+' : (int) $lockedAccountCount ?></span>
+        </a>
+        <?php endif; ?>
         <?php if ($role === 'administrator'): ?>
         <a href="<?= baseUrl('admin/messages') ?>" class="topbar-btn" title="Contact Messages">
             <i class="fa-solid fa-envelope"></i>

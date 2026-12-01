@@ -16,6 +16,7 @@ require_once __DIR__ . '/includes/Router.php';
 require_once __DIR__ . '/includes/Auth.php';
 require_once __DIR__ . '/includes/Csrf.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/presentation_analytics.php';
 require_once __DIR__ . '/includes/stats.php';
 require_once __DIR__ . '/includes/images.php';
 require_once __DIR__ . '/includes/ui.php';
@@ -59,6 +60,8 @@ $router->post('auth/register', 'AuthController@registerPost');
 $router->get('auth/confirm', 'AuthController@confirm');
 $router->post('auth/confirm', 'AuthController@confirmPost');
 $router->get('auth/logout', 'AuthController@logout');
+$router->get('auth/recover', 'AuthController@recover');
+$router->post('auth/recover', 'AuthController@recoverPost');
 $router->get('auth/forgot', 'AuthController@forgot');
 $router->post('auth/forgot', 'AuthController@forgotPost');
 $router->get('auth/reset', 'AuthController@reset');
@@ -125,6 +128,8 @@ $router->get('admin/chatbot', 'AdminController@chatbot');
 $router->post('admin/chatbot', 'AdminController@chatbotPost');
 $router->get('admin/settings', 'AdminController@settings');
 $router->post('admin/settings', 'AdminController@settingsPost');
+$router->get('admin/security', 'AdminController@security');
+$router->post('admin/security', 'AdminController@securityPost');
 $router->post('admin/routes', 'AdminController@routesPost');
 
 // Finance

@@ -22,7 +22,7 @@ $nav = [
         ['icon' => 'fa-chart-column', 'label' => 'Reports', 'route' => 'inventory/reports'],
     ],
     'administrator' => [
-        ['icon' => 'fa-gauge-high', 'label' => 'Dashboard', 'route' => 'admin/dashboard'],
+        ['icon' => 'fa-gauge-high', 'label' => 'Dashboard', 'route' => 'admin/dashboard', 'badge' => 'locked_accounts'],
         ['icon' => 'fa-chart-line', 'label' => 'Analytics', 'route' => 'admin/analytics'],
         ['icon' => 'fa-users', 'label' => 'Users', 'route' => 'admin/users'],
         ['icon' => 'fa-map-location-dot', 'label' => 'Zones & Routes', 'route' => 'admin/routes'],
@@ -34,6 +34,7 @@ $nav = [
         ['icon' => 'fa-comment-sms', 'label' => 'SMS History', 'route' => 'admin/sms'],
         ['icon' => 'fa-file-export', 'label' => 'Reports', 'route' => 'admin/reports'],
         ['icon' => 'fa-hand-holding-dollar', 'label' => 'Cash Payments', 'route' => 'admin/cash-payments'],
+        ['icon' => 'fa-shield-halved', 'label' => 'Account Security', 'route' => 'admin/security'],
         ['icon' => 'fa-sliders', 'label' => 'Settings', 'route' => 'admin/settings'],
         ['icon' => 'fa-clock-rotate-left', 'label' => 'Audit Logs', 'route' => 'admin/logs'],
     ],
@@ -50,8 +51,10 @@ $current = trim($_GET['url'] ?? '', '/');
 $initials = strtoupper(substr($user['first_name'] ?? 'U', 0, 1) . substr($user['last_name'] ?? '', 0, 1));
 $roleLabel = $config['roles'][$role] ?? str_replace('_', ' ', $role);
 $contactUnread = 0;
+$lockedAccountCount = 0;
 if ($role === 'administrator') {
     try { $contactUnread = ContactMessageModel::unreadCount(); } catch (Throwable $e) {}
+    try { $lockedAccountCount = count(UserModel::currentlyLocked()); } catch (Throwable $e) {}
 }
 ?>
 <aside class="sidebar" id="sidebar">
@@ -65,8 +68,16 @@ if ($role === 'administrator') {
         <a class="nav-link <?= str_starts_with($current, $item['route']) ? 'active' : '' ?>" href="<?= baseUrl($item['route']) ?>">
             <i class="fa-solid <?= $item['icon'] ?>"></i>
             <span><?= e($item['label']) ?></span>
-            <?php if (($item['badge'] ?? '') === 'contact_unread' && $contactUnread > 0): ?>
-            <span class="sidebar-nav-badge"><?= $contactUnread > 9 ? '9+' : $contactUnread ?></span>
+            <?php
+            $navBadge = 0;
+            if (($item['badge'] ?? '') === 'contact_unread') {
+                $navBadge = $contactUnread;
+            } elseif (($item['badge'] ?? '') === 'locked_accounts') {
+                $navBadge = $lockedAccountCount;
+            }
+            ?>
+            <?php if ($navBadge > 0): ?>
+            <span class="sidebar-nav-badge" title="<?= ($item['badge'] ?? '') === 'locked_accounts' ? 'Locked accounts' : 'Unread messages' ?>"><?= $navBadge > 9 ? '9+' : (int) $navBadge ?></span>
             <?php endif; ?>
         </a>
         <?php endforeach; ?>

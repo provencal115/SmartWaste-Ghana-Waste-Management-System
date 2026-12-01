@@ -12,7 +12,7 @@ $aiAssistant = $settingsMap['ai_assistant'] ?? [];
 $invForecast = $settingsMap['inventory_forecast'] ?? [];
 $minBySize = $invForecast['minimum_by_size'] ?? ['small' => 20, 'medium' => 20, 'large' => 20];
 ?>
-<?php uiPageHeader('System Settings', 'Configure AI automation, reminders, and smart collection features'); ?>
+<?php uiPageHeader('System Settings', 'Configure AI automation, reminders, and smart collection features', '<a href="' . baseUrl('admin/security') . '" class="btn-saas btn-saas-outline btn-saas-sm"><i class="fa-solid fa-shield-halved"></i> Account Security</a>'); ?>
 
 <form method="post" action="<?= baseUrl('admin/settings') ?>" id="settingsForm" data-validate>
     <?= Csrf::field() ?>

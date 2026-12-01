@@ -92,9 +92,13 @@ class UserModel extends Model
 
     public static function all(?string $role = null): array
     {
-        $sql = 'SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.is_active, u.last_login,
+        $lockFields = self::hasLockoutSupport()
+            ? 'u.failed_login_attempts, u.locked_until, u.last_failed_login,'
+            : '0 AS failed_login_attempts, NULL AS locked_until, NULL AS last_failed_login,';
+        $sql = "SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.is_active, u.last_login,
+                {$lockFields}
                 u.welcome_email_status, u.welcome_email_sent_at, r.name AS role_name
-                FROM users u JOIN roles r ON u.role_id = r.id';
+                FROM users u JOIN roles r ON u.role_id = r.id";
         if ($role) {
             return self::fetchAll($sql . ' WHERE r.name = ? ORDER BY u.created_at DESC', [$role]);
         }
@@ -150,5 +154,335 @@ class UserModel extends Model
             'UPDATE users SET password_hash = ? WHERE id = ?',
             [$passwordHash, $userId]
         );
+    }
+
+    public static function hasLockoutSupport(): bool
+    {
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            $row = self::fetchOne("SHOW COLUMNS FROM users LIKE 'locked_until'");
+            $ok = $row !== null;
+        } catch (Throwable) {
+            $ok = false;
+        }
+
+        return $ok;
+    }
+
+    public static function clearExpiredLock(int $userId): void
+    {
+        if (!self::hasLockoutSupport()) {
+            return;
+        }
+        self::query(
+            'UPDATE users SET locked_until = NULL, failed_login_attempts = 0
+             WHERE id = ? AND locked_until IS NOT NULL AND locked_until <= NOW()',
+            [$userId]
+        );
+    }
+
+    /** @param array<string, mixed> $user */
+    public static function isLocked(array $user): bool
+    {
+        if (!self::hasLockoutSupport()) {
+            return false;
+        }
+        $until = $user['locked_until'] ?? null;
+        if (!$until) {
+            return false;
+        }
+
+        return strtotime((string) $until) > time();
+    }
+
+    /**
+     * Accounts whose lockout has not expired. Uses the same locked_until check as isLocked().
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function currentlyLocked(): array
+    {
+        if (!self::hasLockoutSupport()) {
+            return [];
+        }
+
+        $rows = self::fetchAll(
+            'SELECT u.id, u.email, u.first_name, u.last_name, u.is_active,
+                    u.failed_login_attempts, u.locked_until, u.last_failed_login,
+                    r.name AS role_name
+             FROM users u
+             JOIN roles r ON r.id = u.role_id
+             WHERE u.locked_until IS NOT NULL
+             ORDER BY u.locked_until ASC'
+        );
+
+        return array_values(array_filter($rows, [self::class, 'isLocked']));
+    }
+
+    /**
+     * @return array{remaining: int, locked: bool, attempts: int}
+     */
+    public static function registerFailedLogin(int $userId): array
+    {
+        if (!self::hasLockoutSupport()) {
+            return ['remaining' => 0, 'locked' => false, 'attempts' => 0];
+        }
+
+        $cfg = appConfig()['login_lockout'] ?? [];
+        $maxAttempts = max(1, (int) ($cfg['max_attempts'] ?? 3));
+        $lockMinutes = max(1, (int) ($cfg['lockout_minutes'] ?? 15));
+
+        self::query(
+            'UPDATE users SET failed_login_attempts = failed_login_attempts + 1, last_failed_login = NOW() WHERE id = ?',
+            [$userId]
+        );
+
+        $user = self::findById($userId);
+        $attempts = (int) ($user['failed_login_attempts'] ?? 0);
+        $locked = false;
+
+        if ($attempts >= $maxAttempts) {
+            self::query(
+                'UPDATE users SET locked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ?',
+                [$lockMinutes, $userId]
+            );
+            $locked = true;
+            $user = self::findById($userId);
+            logActivity($userId, 'account_locked', 'auth', [
+                'locked_until' => $user['locked_until'] ?? null,
+                'attempts'       => $attempts,
+            ]);
+        }
+
+        $remaining = max(0, $maxAttempts - $attempts);
+
+        return ['remaining' => $remaining, 'locked' => $locked, 'attempts' => $attempts];
+    }
+
+    public static function resetLoginAttempts(int $userId): void
+    {
+        if (!self::hasLockoutSupport()) {
+            return;
+        }
+        self::query(
+            'UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_failed_login = NULL WHERE id = ?',
+            [$userId]
+        );
+    }
+
+    public static function unlockAccount(int $userId, ?int $adminUserId = null): bool
+    {
+        if (!self::hasLockoutSupport()) {
+            return false;
+        }
+        $ok = self::execute(
+            'UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_failed_login = NULL WHERE id = ?',
+            [$userId]
+        );
+        if ($ok) {
+            logActivity($adminUserId, 'account_unlocked', 'admin', [
+                'user_id' => $userId,
+                'unlocked_by' => $adminUserId,
+                'unlocked_at' => date('Y-m-d H:i:s'),
+            ]);
+        }
+
+        return $ok;
+    }
+
+    public static function hasRecoverySupport(): bool
+    {
+        static $ok = null;
+        if ($ok !== null) {
+            return $ok;
+        }
+        try {
+            $row = self::fetchOne("SHOW COLUMNS FROM users LIKE 'admin_recovery_pin_hash'");
+            $ok = $row !== null;
+        } catch (Throwable) {
+            $ok = false;
+        }
+
+        return $ok;
+    }
+
+    /** Cryptographically secure six-digit PIN. The plain value is never stored. */
+    public static function generateRecoveryPin(): string
+    {
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
+    public static function saveRecoveryPin(int $userId, string $pin): bool
+    {
+        if (!self::hasRecoverySupport() || !preg_match('/^\d{6}$/', $pin)) {
+            return false;
+        }
+        $user = self::findById($userId);
+        if (!$user || ($user['role_name'] ?? '') !== 'administrator') {
+            return false;
+        }
+
+        return self::execute(
+            'UPDATE users
+             SET admin_recovery_pin_hash = ?, admin_recovery_attempts = 0,
+                 admin_recovery_locked_until = NULL, admin_recovery_used_at = NULL
+             WHERE id = ?',
+            [password_hash($pin, PASSWORD_BCRYPT), $userId]
+        );
+    }
+
+    public static function hasRecoveryPin(int $userId): bool
+    {
+        if (!self::hasRecoverySupport()) {
+            return false;
+        }
+        $row = self::fetchOne(
+            'SELECT admin_recovery_pin_hash FROM users WHERE id = ?',
+            [$userId]
+        );
+
+        return $row !== null && !empty($row['admin_recovery_pin_hash']);
+    }
+
+    public static function clearExpiredRecoveryLimit(int $userId): void
+    {
+        if (!self::hasRecoverySupport()) {
+            return;
+        }
+        self::query(
+            'UPDATE users SET admin_recovery_attempts = 0, admin_recovery_locked_until = NULL
+             WHERE id = ? AND admin_recovery_locked_until IS NOT NULL AND admin_recovery_locked_until <= NOW()',
+            [$userId]
+        );
+    }
+
+    /** @param array<string, mixed> $user */
+    public static function isRecoveryLimited(array $user): bool
+    {
+        if (!self::hasRecoverySupport()) {
+            return false;
+        }
+        $until = $user['admin_recovery_locked_until'] ?? null;
+        if (!$until) {
+            return false;
+        }
+
+        return strtotime((string) $until) > time();
+    }
+
+    /**
+     * Administrator accounts whose password lockout is still active.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function lockedAdministrators(): array
+    {
+        if (!self::hasLockoutSupport()) {
+            return [];
+        }
+        $rows = self::fetchAll(
+            "SELECT u.*, r.name AS role_name
+             FROM users u
+             JOIN roles r ON r.id = u.role_id
+             WHERE r.name = 'administrator' AND u.locked_until IS NOT NULL"
+        );
+
+        return array_values(array_filter($rows, [self::class, 'isLocked']));
+    }
+
+    public static function hasLockedAdministrator(): bool
+    {
+        return self::lockedAdministrators() !== [];
+    }
+
+    /**
+     * Verify a PIN against locked administrator accounts only.
+     * A correct PIN clears the password lockout and invalidates the hash.
+     *
+     * @return array{status: string, user_id: int|null}
+     */
+    public static function recoverWithPin(string $pin): array
+    {
+        if (!self::hasRecoverySupport() || !preg_match('/^\d{6}$/', $pin)) {
+            return ['status' => 'invalid', 'user_id' => null];
+        }
+
+        $lockedAdmins = self::lockedAdministrators();
+        if ($lockedAdmins === []) {
+            return ['status' => 'unavailable', 'user_id' => null];
+        }
+
+        $eligible = [];
+        foreach ($lockedAdmins as $admin) {
+            $id = (int) $admin['id'];
+            self::clearExpiredRecoveryLimit($id);
+            $fresh = self::findById($id);
+            if (!$fresh || !self::isLocked($fresh)) {
+                continue;
+            }
+            if (self::isRecoveryLimited($fresh)) {
+                continue;
+            }
+            $eligible[] = $fresh;
+        }
+
+        if ($eligible === []) {
+            return ['status' => 'limited', 'user_id' => null];
+        }
+
+        foreach ($eligible as $admin) {
+            $hash = (string) ($admin['admin_recovery_pin_hash'] ?? '');
+            if ($hash !== '' && password_verify($pin, $hash)) {
+                self::completeAdminRecovery((int) $admin['id']);
+
+                return ['status' => 'unlocked', 'user_id' => (int) $admin['id']];
+            }
+        }
+
+        $maxAttempts = max(1, (int) (appConfig()['admin_recovery']['max_attempts'] ?? 3));
+        $lockMinutes = max(1, (int) (appConfig()['admin_recovery']['lockout_minutes'] ?? 15));
+        $nowLimited = true;
+        foreach ($eligible as $admin) {
+            $id = (int) $admin['id'];
+            self::query(
+                'UPDATE users SET admin_recovery_attempts = admin_recovery_attempts + 1 WHERE id = ?',
+                [$id]
+            );
+            $fresh = self::findById($id);
+            $attempts = (int) ($fresh['admin_recovery_attempts'] ?? 0);
+            if ($attempts >= $maxAttempts) {
+                self::query(
+                    'UPDATE users SET admin_recovery_locked_until = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ?',
+                    [$lockMinutes, $id]
+                );
+            } else {
+                $nowLimited = false;
+            }
+            logActivity($id, 'admin_recovery_failed', 'auth', [
+                'user_id' => $id,
+                'attempts' => $attempts,
+            ]);
+        }
+
+        return ['status' => $nowLimited ? 'limited' : 'invalid', 'user_id' => null];
+    }
+
+    private static function completeAdminRecovery(int $userId): void
+    {
+        self::query(
+            'UPDATE users
+             SET failed_login_attempts = 0, locked_until = NULL, last_failed_login = NULL,
+                 admin_recovery_pin_hash = NULL, admin_recovery_attempts = 0,
+                 admin_recovery_locked_until = NULL, admin_recovery_used_at = NOW()
+             WHERE id = ?',
+            [$userId]
+        );
+        logActivity($userId, 'admin_recovery_completed', 'auth', [
+            'user_id' => $userId,
+            'unlocked_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 }

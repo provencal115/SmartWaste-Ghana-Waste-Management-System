@@ -20,6 +20,87 @@
 </div>
 <?php endif; ?>
 
+<?php
+$lockedAccounts = $lockedAccounts ?? [];
+$lockedCount = count($lockedAccounts);
+?>
+<section class="glass-card saas-card security-alert-card animate-in mb-4" id="account-security-alerts" aria-labelledby="account-security-alerts-title">
+    <div class="saas-card-header">
+        <div class="saas-card-title" id="account-security-alerts-title">
+            <i class="fa-solid fa-shield-halved me-2 text-warning"></i>
+            Account Security Alerts
+            <?php if ($lockedCount > 0): ?>
+            <span class="security-alert-badge" title="<?= (int) $lockedCount ?> locked account<?= $lockedCount === 1 ? '' : 's' ?>"><?= $lockedCount > 9 ? '9+' : (int) $lockedCount ?></span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="saas-card-body">
+        <?php if ($lockedCount === 0): ?>
+        <p class="text-secondary mb-0"><i class="fa-solid fa-circle-check text-success me-2"></i>No accounts are currently locked.</p>
+        <?php else: ?>
+        <div class="security-alert-list">
+            <?php foreach ($lockedAccounts as $locked):
+                $lockedName = trim(($locked['first_name'] ?? '') . ' ' . ($locked['last_name'] ?? ''));
+                $roleLabel = $config['roles'][$locked['role_name']] ?? ucwords(str_replace('_', ' ', (string) ($locked['role_name'] ?? '')));
+                $isSelf = (int) ($locked['id'] ?? 0) === (int) ($user['id'] ?? 0);
+                $accountStatus = ((int) ($locked['is_active'] ?? 0) === 1) ? 'Locked' : 'Locked · Inactive';
+                $remaining = lockoutRemainingText($locked['locked_until'] ?? null);
+                $untilTs = strtotime((string) ($locked['locked_until'] ?? '')) ?: 0;
+            ?>
+            <article class="security-alert-item">
+                <div class="security-alert-item-head">
+                    <div>
+                        <strong><?= e($lockedName) ?></strong>
+                        <div class="small text-secondary"><?= e($locked['email'] ?? '') ?></div>
+                    </div>
+                    <span class="status-pill status-warning"><span class="status-dot"></span><?= e($accountStatus) ?></span>
+                </div>
+                <dl class="security-alert-meta">
+                    <div><dt>Role</dt><dd><?= e($roleLabel) ?></dd></div>
+                    <div><dt>Failed login attempts</dt><dd><?= (int) ($locked['failed_login_attempts'] ?? 0) ?></dd></div>
+                    <div><dt>Lockout date and time</dt><dd><?= formatDateTime($locked['locked_until'] ?? null) ?></dd></div>
+                    <div><dt>Remaining lockout time</dt><dd class="lockout-remaining" data-lockout-until="<?= (int) $untilTs ?>"><?= e($remaining) ?></dd></div>
+                    <div><dt>Account status</dt><dd><?= e($accountStatus) ?></dd></div>
+                </dl>
+                <?php if ($isSelf): ?>
+                <p class="small text-secondary mb-0">You cannot unlock your own account.</p>
+                <?php else: ?>
+                <form method="post" action="<?= baseUrl('admin/users') ?>" class="security-alert-action">
+                    <?= Csrf::field() ?>
+                    <input type="hidden" name="action" value="unlock_account">
+                    <input type="hidden" name="user_id" value="<?= (int) $locked['id'] ?>">
+                    <input type="hidden" name="return_to" value="admin/dashboard">
+                    <button type="submit" class="btn-saas btn-saas-primary btn-saas-sm">
+                        <i class="fa-solid fa-unlock"></i> Unlock Account
+                    </button>
+                </form>
+                <?php endif; ?>
+            </article>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+    </div>
+</section>
+<script>
+document.querySelectorAll('.lockout-remaining[data-lockout-until]').forEach((el) => {
+    const until = parseInt(el.dataset.lockoutUntil || '0', 10) * 1000;
+    const tick = () => {
+        const seconds = Math.max(0, Math.floor((until - Date.now()) / 1000));
+        if (seconds <= 0) {
+            el.textContent = 'Expired';
+            return;
+        }
+        const minutes = Math.floor(seconds / 60);
+        const remainder = seconds % 60;
+        el.textContent = minutes > 0
+            ? (remainder > 0 ? minutes + ' min ' + remainder + ' sec' : minutes + ' min')
+            : remainder + ' sec';
+    };
+    tick();
+    window.setInterval(tick, 1000);
+});
+</script>
+
 <?php uiQuickActions([
     ['icon' => 'fa-chart-line', 'label' => 'Analytics', 'route' => 'admin/analytics'],
     ['icon' => 'fa-users', 'label' => 'Manage Users', 'route' => 'admin/users'],
@@ -39,6 +120,24 @@ $sat = $analytics['satisfaction'] ?? [];
 <div class="operational-intelligence-header animate-in mb-3">
     <h5><i class="fa-solid fa-brain me-2 text-success"></i>Operational Intelligence</h5>
     <p>Live KPIs calculated from database records · <a href="<?= baseUrl('admin/analytics') ?>">Open full analytics with filters</a></p>
+</div>
+
+<?php $et = $executiveTotals ?? []; ?>
+<div class="row g-4 mb-4">
+    <?php
+    uiKpi('Residents', $et['registered_residents'] ?? 0, 'fa-users', 'primary', ($et['active_customers'] ?? 0) . ' active', 0);
+    uiKpi('Collectors', $et['collectors'] ?? 0, 'fa-user-gear', 'info', 'Active field staff', 1);
+    uiKpi('Dustbins', $et['dustbins_total'] ?? 0, 'fa-dumpster', 'secondary', ($et['dustbins_available'] ?? 0) . ' available · ' . ($et['dustbins_assigned'] ?? 0) . ' assigned', 2);
+    uiKpi('Damaged Bins', $et['dustbins_damaged'] ?? 0, 'fa-wrench', 'danger', ($et['dustbins_maintenance'] ?? 0) . ' in maintenance', 3);
+    ?>
+</div>
+<div class="row g-4 mb-4">
+    <?php
+    uiKpi('Collection Schedules', $et['schedules_total'] ?? 0, 'fa-calendar', 'info', ($et['collections_completed'] ?? 0) . ' completed', 0);
+    uiKpi('Pending Collections', $et['collections_pending'] ?? 0, 'fa-clock', 'warning', ($et['collections_scheduled'] ?? 0) . ' scheduled/in progress', 1);
+    uiKpi('Missed Collections', $et['collections_missed'] ?? 0, 'fa-calendar-xmark', 'danger', 'Recorded missed', 2);
+    uiKpi('Payment Records', $et['payments_total'] ?? 0, 'fa-receipt', 'purple', 'All payment rows', 3);
+    ?>
 </div>
 
 <div class="row g-4 mb-4">
@@ -116,6 +215,27 @@ $sat = $analytics['satisfaction'] ?? [];
 </div>
 <?php endif; ?>
 
+<?php $pres = $presentation ?? presentationDashboardBundle(4); ?>
+<div class="row g-4 mb-4">
+    <div class="col-12">
+        <div class="glass-card saas-card animate-in">
+            <div class="saas-card-header">
+                <div class="saas-card-title"><i class="fa-solid fa-chart-column me-2"></i>Four-Month Operational Trends</div>
+                <span class="badge bg-success-subtle text-success">Demo + live records</span>
+            </div>
+            <div class="saas-card-body">
+                <div class="row g-4">
+                    <div class="col-lg-6"><h6 class="small text-secondary text-uppercase fw-bold mb-2">Resident registrations</h6><canvas id="presResidentChart" height="120"></canvas></div>
+                    <div class="col-lg-6"><h6 class="small text-secondary text-uppercase fw-bold mb-2">Collections (completed vs pending)</h6><canvas id="presCollectionChart" height="120"></canvas></div>
+                    <div class="col-lg-6"><h6 class="small text-secondary text-uppercase fw-bold mb-2">Monthly revenue (completed payments)</h6><canvas id="presRevenueChart" height="120"></canvas></div>
+                    <div class="col-lg-6"><h6 class="small text-secondary text-uppercase fw-bold mb-2">Bin allocations</h6><canvas id="presBinChart" height="120"></canvas></div>
+                    <div class="col-lg-12"><h6 class="small text-secondary text-uppercase fw-bold mb-2">Inventory movements</h6><canvas id="presInventoryChart" height="80"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-4 mb-4">
     <div class="col-lg-8">
         <div class="glass-card saas-card animate-in h-100 revenue-chart-wrap">
@@ -186,7 +306,42 @@ $chart30 = $stats['revenue_trends_30d'] ?? [];
 $chart6mo = $stats['revenue_trends_6mo'] ?? [];
 $chart1y = PaymentModel::revenueTrendMonthly(12);
 ?>
+<?php if (!empty($recentActivities)): ?>
+<div class="row g-4 mb-4">
+    <div class="col-12">
+        <div class="glass-card saas-card animate-in">
+            <div class="saas-card-header"><div class="saas-card-title"><i class="fa-solid fa-list-check me-2"></i>Recent System Activity</div></div>
+            <div class="saas-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th>When</th><th>User</th><th>Action</th><th>Module</th></tr></thead>
+                        <tbody>
+                        <?php foreach (array_slice($recentActivities, 0, 10) as $log): ?>
+                        <tr>
+                            <td class="small text-secondary"><?= formatDateTime($log['created_at']) ?></td>
+                            <td class="small"><?= e(trim(($log['first_name'] ?? '') . ' ' . ($log['last_name'] ?? '')) ?: 'System') ?></td>
+                            <td class="small fw-semibold"><?= e(str_replace('_', ' ', $log['action'])) ?></td>
+                            <td class="small text-secondary"><?= e($log['module']) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <script>document.addEventListener('DOMContentLoaded',()=>{
+    initLineChart('presResidentChart', <?= json_encode($pres['resident_registrations']['labels'] ?? []) ?>, <?= json_encode($pres['resident_registrations']['data'] ?? []) ?>, 'Registrations');
+    initStackedBarChart('presCollectionChart', <?= json_encode($pres['collection_activity']['labels'] ?? []) ?>, [
+        { label: 'Completed', data: <?= json_encode($pres['collection_activity']['completed'] ?? []) ?> },
+        { label: 'Pending', data: <?= json_encode($pres['collection_activity']['pending'] ?? []) ?> }
+    ]);
+    initBarChart('presRevenueChart', <?= json_encode($pres['revenue']['labels'] ?? []) ?>, <?= json_encode($pres['revenue']['data'] ?? []) ?>);
+    initLineChart('presInventoryChart', <?= json_encode($pres['inventory_movements']['labels'] ?? []) ?>, <?= json_encode($pres['inventory_movements']['data'] ?? []) ?>, 'Movements');
+    initBarChart('presBinChart', <?= json_encode($pres['bin_allocations']['labels'] ?? []) ?>, <?= json_encode($pres['bin_allocations']['data'] ?? []) ?>);
     initRevenueTrendChart('revenueChart', {
         '7': {
             labels: <?= json_encode(array_map(fn ($r) => date('M j', strtotime($r['date'])), $chart7)) ?>,

@@ -83,12 +83,34 @@ function appConfig(): array
 
     $configuredUrl = trim((string) ($config['url'] ?? ''));
     $autoDetect = ($config['auto_detect_url'] ?? true) !== false;
+    $isWeb = PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST']);
+    $publicHost = $isWeb ? isPublicAppHost($_SERVER['HTTP_HOST']) : false;
 
-    if ($autoDetect || $configuredUrl === '' || strtolower($configuredUrl) === 'auto') {
+    if ($isWeb && $publicHost) {
+        // Ngrok, Cloudflare Tunnel, etc. — never pin assets to localhost from app.local.php
+        $config['url'] = detectAppBaseUrl();
+    } elseif ($autoDetect || $configuredUrl === '' || strtolower($configuredUrl) === 'auto') {
         $config['url'] = detectAppBaseUrl();
     } else {
         $config['url'] = rtrim($configuredUrl, '/');
     }
 
     return $config;
+}
+
+/** True when the HTTP host is not local loopback (tunnel or remote access). */
+function isPublicAppHost(string $host): bool
+{
+    $host = strtolower(trim($host));
+    if ($host === '') {
+        return false;
+    }
+    if ($host === 'localhost' || str_starts_with($host, '127.0.0.1')) {
+        return false;
+    }
+    if (str_ends_with($host, '.localhost') || str_ends_with($host, '.local')) {
+        return false;
+    }
+
+    return true;
 }

@@ -7,7 +7,18 @@ class FinanceController extends Controller
     {
         $this->requireRole(['finance_manager']);
         $stats = PaymentModel::financeStats();
-        $this->view('finance/dashboard', compact('stats'));
+        $presentation = presentationDashboardBundle(4);
+        $paymentSummary = Model::fetchAll(
+            'SELECT status, COUNT(*) AS count, COALESCE(SUM(amount),0) AS total FROM payments GROUP BY status'
+        );
+        $recentPayments = Model::fetchAll(
+            'SELECT p.*, CONCAT(u.first_name," ",u.last_name) AS resident_name
+             FROM payments p
+             JOIN residents r ON r.id = p.resident_id
+             JOIN users u ON u.id = r.user_id
+             ORDER BY COALESCE(p.paid_at, p.created_at) DESC LIMIT 8'
+        );
+        $this->view('finance/dashboard', compact('stats', 'presentation', 'paymentSummary', 'recentPayments'));
     }
 
     public function payments(): void

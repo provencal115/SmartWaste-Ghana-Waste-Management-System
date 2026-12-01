@@ -6,7 +6,8 @@ class AuthController extends Controller
     public function login(): void
     {
         Auth::guest();
-        $this->view('auth/login', [], 'auth');
+        $adminRecoveryAvailable = UserModel::hasLockedAdministrator();
+        $this->view('auth/login', compact('adminRecoveryAvailable'), 'auth');
     }
 
     public function loginPost(): void
@@ -15,12 +16,39 @@ class AuthController extends Controller
         Csrf::validate();
         $email = trim($_POST['email'] ?? '');
         $password = $_POST['password'] ?? '';
+        $lockCfg = $this->config['login_lockout'] ?? [];
+        $maxAttempts = max(1, (int) ($lockCfg['max_attempts'] ?? 3));
+
         $user = UserModel::findByEmail($email);
 
-        if (!$user || !password_verify($password, $user['password_hash'])) {
-            setFlash('error', 'Invalid email or password. Please check your credentials and try again.');
+        if ($user) {
+            UserModel::clearExpiredLock((int) $user['id']);
+            $user = UserModel::findByEmail($email) ?? $user;
+        }
+
+        if ($user && UserModel::isLocked($user)) {
+            setFlash('error', $this->lockoutMessage($user));
             redirect('auth/login');
         }
+
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            if ($user) {
+                $result = UserModel::registerFailedLogin((int) $user['id']);
+                if ($result['locked']) {
+                    setFlash('error', $this->lockoutMessage($user));
+                } else {
+                    $remaining = (int) $result['remaining'];
+                    setFlash(
+                        'error',
+                        'Incorrect email or password. You have ' . $remaining . ' attempt' . ($remaining === 1 ? '' : 's') . ' remaining.'
+                    );
+                }
+            } else {
+                setFlash('error', 'Incorrect email or password. Please check your credentials and try again.');
+            }
+            redirect('auth/login');
+        }
+
         if (!$user['is_active']) {
             setFlash('error', 'Your account is not activated. Please complete registration or contact an administrator.');
             redirect('auth/login');
@@ -32,9 +60,10 @@ class AuthController extends Controller
             redirect('auth/login');
         }
 
-        // Ensure collector profile exists (fixes missing collectors table row after failed seed)
+        UserModel::resetLoginAttempts((int) $user['id']);
+
         if ($user['role_name'] === 'collector') {
-            CollectorModel::ensureForUser((int)$user['id']);
+            CollectorModel::ensureForUser((int) $user['id']);
         }
 
         Auth::login($user);
@@ -162,6 +191,78 @@ class AuthController extends Controller
         if ($user) logActivity($user['id'], 'logout', 'auth');
         Auth::logout();
         redirect('home');
+    }
+
+    public function recover(): void
+    {
+        Auth::guest();
+        $recovery = $this->recoveryViewState();
+        $this->view('auth/recover', $recovery, 'auth');
+    }
+
+    public function recoverPost(): void
+    {
+        Auth::guest();
+        Csrf::validate();
+
+        $lastTry = (int) ($_SESSION['admin_recovery_last_try'] ?? 0);
+        if ($lastTry > 0 && (time() - $lastTry) < 3) {
+            setFlash('error', 'Please wait a moment before trying again.');
+            redirect('auth/recover');
+        }
+        $_SESSION['admin_recovery_last_try'] = time();
+
+        $pin = trim((string) ($_POST['recovery_pin'] ?? ''));
+        if (!preg_match('/^\d{6}$/', $pin)) {
+            setFlash('error', 'Enter the six-digit recovery PIN.');
+            redirect('auth/recover');
+        }
+
+        $result = UserModel::recoverWithPin($pin);
+        if ($result['status'] === 'unlocked') {
+            setFlash('success', 'The administrator account is unlocked. Sign in with your password.');
+            redirect('auth/login');
+        }
+        if ($result['status'] === 'limited') {
+            setFlash('error', 'Too many incorrect recovery attempts. Recovery is temporarily unavailable. You can still sign in with your password after the 15-minute lockout ends.');
+            redirect('auth/recover');
+        }
+        if ($result['status'] === 'unavailable') {
+            setFlash('error', 'Administrator recovery is only available while the administrator account is locked.');
+            redirect('auth/login');
+        }
+
+        setFlash('error', 'Incorrect recovery PIN.');
+        redirect('auth/recover');
+    }
+
+    /** @param array<string, mixed> $user */
+    private function lockoutMessage(array $user): string
+    {
+        if (($user['role_name'] ?? '') === 'administrator') {
+            return 'Your account has been temporarily locked due to multiple failed login attempts. Use Recover Account with your six-digit PIN, or wait 15 minutes and sign in with your password.';
+        }
+
+        return 'Your account has been temporarily locked due to multiple failed login attempts. Please try again later or contact the administrator.';
+    }
+
+    /** @return array{show_form: bool, limited: bool} */
+    private function recoveryViewState(): array
+    {
+        $locked = UserModel::lockedAdministrators();
+        $eligible = false;
+        foreach ($locked as $admin) {
+            UserModel::clearExpiredRecoveryLimit((int) $admin['id']);
+            $fresh = UserModel::findById((int) $admin['id']);
+            if ($fresh && UserModel::isLocked($fresh) && !UserModel::isRecoveryLimited($fresh)) {
+                $eligible = true;
+            }
+        }
+
+        return [
+            'show_form' => $eligible,
+            'limited' => $locked !== [] && !$eligible,
+        ];
     }
 
     public function forgot(): void

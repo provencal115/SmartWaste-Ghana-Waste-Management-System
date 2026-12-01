@@ -11,7 +11,8 @@ class ResidentController extends Controller
         $history = CollectionModel::history($resident['id']);
         $notifications = NotificationModel::forUser($user['id'], 10);
         $payments = PaymentModel::forResident($resident['id']);
-        $this->view('resident/dashboard', compact('user', 'resident', 'upcoming', 'history', 'notifications', 'payments'));
+        $presentation = presentationDashboardBundle(4);
+        $this->view('resident/dashboard', compact('user', 'resident', 'upcoming', 'history', 'notifications', 'payments', 'presentation'));
     }
 
     public function schedule(): void
