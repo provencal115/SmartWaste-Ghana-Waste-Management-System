@@ -1,0 +1,2 @@
+<?php uiPageHeader('Receipt ' . $transaction['receipt_number'], PosModel::receiptStatusLabel($transaction), '<a class="btn-saas btn-saas-primary btn-saas-sm" href="' . baseUrl('pos/receipt/pdf', ['id' => $transaction['id']]) . '">Download PDF</a> <button class="btn-saas btn-saas-ghost btn-saas-sm" type="button" onclick="window.print()">Print</button>'); ?>
+<div class="glass-card saas-card p-4"><?= $html ?></div>

@@ -85,9 +85,13 @@ function redirect(string $route, array $params = []): void
     exit;
 }
 
-function baseUrl(string $path = ''): string
+function baseUrl(string $path = '', array $params = []): string
 {
-    return rtrim(publicBaseUrl(), '/') . '/index.php?url=' . ltrim($path, '/');
+    $url = rtrim(publicBaseUrl(), '/') . '/index.php?url=' . ltrim($path, '/');
+    if ($params) {
+        $url .= '&' . http_build_query($params);
+    }
+    return $url;
 }
 
 /** Base URL for links in emails and external notifications (no /scripts paths). */

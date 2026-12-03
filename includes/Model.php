@@ -48,4 +48,23 @@ class Model
     {
         return self::connect()->lastInsertId();
     }
+
+    public static function transaction(callable $callback): mixed
+    {
+        $db = self::connect();
+        if ($db->inTransaction()) {
+            return $callback();
+        }
+        $db->beginTransaction();
+        try {
+            $result = $callback();
+            $db->commit();
+            return $result;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
 }

@@ -7,3 +7,8 @@ config/app.local.php
 *.log
 .DS_Store
 Thumbs.db
+scripts/_*.php
+cache/
+tmp/
+*.bak
+*.sql.gz

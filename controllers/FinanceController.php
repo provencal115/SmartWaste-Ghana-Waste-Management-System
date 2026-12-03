@@ -11,6 +11,7 @@ class FinanceController extends Controller
         $paymentSummary = Model::fetchAll(
             'SELECT status, COUNT(*) AS count, COALESCE(SUM(amount),0) AS total FROM payments GROUP BY status'
         );
+        $payrollStats = PayrollModel::dashboardStats();
         $recentPayments = Model::fetchAll(
             'SELECT p.*, CONCAT(u.first_name," ",u.last_name) AS resident_name
              FROM payments p
@@ -18,7 +19,7 @@ class FinanceController extends Controller
              JOIN users u ON u.id = r.user_id
              ORDER BY COALESCE(p.paid_at, p.created_at) DESC LIMIT 8'
         );
-        $this->view('finance/dashboard', compact('stats', 'presentation', 'paymentSummary', 'recentPayments'));
+        $this->view('finance/dashboard', compact('stats', 'presentation', 'paymentSummary', 'recentPayments', 'payrollStats'));
     }
 
     public function payments(): void
